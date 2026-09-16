@@ -38,6 +38,7 @@ mod dump;
 pub(crate) mod legacy;
 mod liveness;
 mod liveness_constraints;
+mod loan_liveness;
 
 use std::rc::Rc;
 
