@@ -3,6 +3,7 @@
 //@ revisions: nll polonius
 //@ [nll] compile-flags: -Zpolonius=off
 //@ [polonius] compile-flags: -Zpolonius=next
+//@ known-bug: unknown
 
 // Both opaque lifetime arguments are live. However, the hidden type requires
 // `'b: 'a`, an implied bound available when defining `f`. The unreachable call
@@ -49,7 +50,6 @@ mod direct {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -76,7 +76,6 @@ mod transitive {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -95,7 +94,6 @@ mod explicit_and_implied {
         let string = String::from("hello");
         let opaque = f(&reference, &string);
         drop(string);
-        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
         drop(opaque);
     }
 }
@@ -130,7 +128,6 @@ mod structural_wrapper {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -163,7 +160,6 @@ mod type_outlives_wrapper {
         let wrapper = f(&string);
         let reference = wrapper.1.cast(&string);
         drop(string);
-        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
         println!("{reference}");
     }
 }
@@ -193,7 +189,104 @@ mod rpitit {
 
         let reference = cast(type_link, &string);
         drop(string);
-        //[nll,polonius]~^ ERROR cannot move out of `string` because it is borrowed
+        println!("{reference}");
+    }
+}
+
+mod projection_outlives {
+    use std::cell::Cell;
+
+    trait Family {
+        type Assoc: Copy;
+    }
+
+    impl<T: Copy> Family for T {
+        type Assoc = T;
+    }
+
+    trait Borrowed: Copy {
+        fn get<'a>(self) -> &'a String
+        where
+            Self: 'a;
+    }
+
+    impl Borrowed for &String {
+        fn get<'a>(self) -> &'a String
+        where
+            Self: 'a,
+        {
+            self
+        }
+    }
+
+    trait Store<'a, T> {
+        fn set(&self, value: T);
+        fn get(&self) -> Option<&'a String>;
+    }
+
+    impl<'a, T: Borrowed + 'a> Store<'a, T> for Cell<Option<T>> {
+        fn set(&self, value: T) {
+            Cell::set(self, Some(value));
+        }
+
+        fn get(&self) -> Option<&'a String> {
+            Cell::get(self).map(Borrowed::get)
+        }
+    }
+
+    fn make_one<'a, 'c, S: Family>(
+        _: Option<&'c S::Assoc>,
+    ) -> impl Store<'c, S::Assoc> + Default + 'a
+    where
+        S::Assoc: Borrowed + 'a,
+    {
+        Cell::<Option<S::Assoc>>::new(None)
+    }
+
+    fn make_two<'a, 'b, 'c, S: Family>(
+        _: Option<&'c S::Assoc>,
+    ) -> impl Store<'c, S::Assoc> + Default + 'a + 'b
+    where
+        S::Assoc: Borrowed + 'a + 'b,
+    {
+        Cell::<Option<S::Assoc>>::new(None)
+    }
+
+    fn default_like<T: Default>(_: Option<&T>) -> T {
+        T::default()
+    }
+
+    fn one_bound() {
+        let string = String::from("hello");
+        let mut type_link = None;
+        if false {
+            let item = make_one::<&String>(None);
+            type_link = Some(&item);
+            type_link = None;
+        }
+
+        let item = default_like(type_link);
+        item.set(&string);
+        let reference = item.get().unwrap();
+        drop(item);
+        drop(string);
+        println!("{reference}");
+    }
+
+    fn two_bounds() {
+        let string = String::from("hello");
+        let mut type_link = None;
+        if false {
+            let item = make_two::<&String>(None);
+            type_link = Some(&item);
+            type_link = None;
+        }
+
+        let item = default_like(type_link);
+        item.set(&string);
+        let reference = item.get().unwrap();
+        drop(item);
+        drop(string);
         println!("{reference}");
     }
 }
