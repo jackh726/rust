@@ -1,7 +1,4 @@
-use rustc_mir_dataflow::points::PointIndex;
-
-use super::LiveLoans;
-use crate::dataflow::BorrowIndex;
+use super::loan_set::{BATCH_SIZE, LoanSet};
 
 fn point(index: usize) -> PointIndex {
     PointIndex::from_usize(index)
@@ -66,4 +63,26 @@ fn first_dead_in_within_and_across_words() {
     assert_eq!(live_loans.first_dead_in(LOAN, point(63), point(64)), None);
     assert_eq!(live_loans.first_dead_in(LOAN, point(128), point(191)), None);
     assert_eq!(live_loans.first_dead_in(LOAN, point(192), point(255)), Some(point(251)));
+}
+
+#[test]
+fn loans() {
+    let empty = LoanSet::EMPTY;
+    assert!(empty.is_empty());
+    assert_eq!(empty.iter().count(), 0);
+
+    let a = LoanSet::single(0);
+    let b = LoanSet::single(BATCH_SIZE - 1);
+    let both = a.union(b);
+    assert!(!both.is_empty());
+    assert_eq!(both.iter().collect::<Vec<_>>(), vec![0, BATCH_SIZE - 1]);
+
+    assert_eq!(both.difference(a), b);
+    assert_eq!(both.difference(both), empty);
+    assert_eq!(a.difference(b), a);
+
+    let mut set = LoanSet::single(3);
+    set.insert(LoanSet::single(1));
+    set.insert(LoanSet::single(3));
+    assert_eq!(set.iter().collect::<Vec<_>>(), vec![1, 3]);
 }

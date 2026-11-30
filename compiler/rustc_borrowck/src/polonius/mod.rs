@@ -38,7 +38,7 @@ mod dump;
 pub(crate) mod legacy;
 mod liveness;
 mod liveness_constraints;
-mod reachability;
+mod loan_liveness;
 
 use std::rc::Rc;
 
@@ -56,7 +56,7 @@ pub(crate) use self::liveness_constraints::record_live_region_variance;
 use crate::constraints::OutlivesConstraint;
 use crate::dataflow::BorrowIndex;
 pub(crate) use crate::polonius::liveness::DeferredRegionLiveness;
-use crate::polonius::reachability::LoanReachability;
+use crate::polonius::loan_liveness::LoanReachability;
 use crate::region_infer::values::LivenessValues;
 use crate::type_check::liveness::{LivenessComputation, LocalUseMap};
 use crate::universal_regions::UniversalRegions;
